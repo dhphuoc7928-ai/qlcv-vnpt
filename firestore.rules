@@ -1,0 +1,40 @@
+rules_version = '2';
+// Luật bảo mật cho app Quản lý công việc VNPT
+// - Mỗi nhân viên chỉ đọc/ghi được dữ liệu của chính mình
+// - Admin (tài khoản "admin") đọc/ghi được dữ liệu mọi thành viên
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function adminDoc() { return /databases/$(db)/documents/usernames/admin; }
+    function isAdmin() {
+      return signedIn() && exists(adminDoc()) && get(adminDoc()).data.uid == request.auth.uid;
+    }
+    function owns(u) {
+      return signedIn()
+        && exists(/databases/$(db)/documents/usernames/$(u))
+        && get(/databases/$(db)/documents/usernames/$(u)).data.uid == request.auth.uid;
+    }
+
+    // Bảng tra tên đăng nhập -> tài khoản (chỉ chứa uid, email ảo, tên hiển thị, vai trò)
+    match /usernames/{u} {
+      allow read: if true;
+      allow create: if isAdmin()
+        || (signedIn() && request.resource.data.uid == request.auth.uid
+            && ((u != 'admin' && request.resource.data.role == 'member')
+             || (u == 'admin' && request.resource.data.role == 'admin')));
+      allow update: if isAdmin()
+        || (owns(u) && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['displayName', 'mustChange', 'updatedAt']));
+      allow delete: if isAdmin() && u != 'admin';
+    }
+
+    // Không gian làm việc riêng của từng nhân viên
+    match /workspaces/{u} {
+      allow read, write: if owns(u) || isAdmin();
+      match /contracts/{id} {
+        allow read, write: if owns(u) || isAdmin();
+      }
+    }
+  }
+}
