@@ -241,7 +241,10 @@ function fbErr(e) {
   if (c.includes("weak-password")) return "Mật khẩu tối thiểu 6 ký tự.";
   if (c.includes("too-many-requests")) return "Thử quá nhiều lần, vui lòng đợi ít phút.";
   if (c.includes("network")) return "Mất kết nối mạng.";
-  if (c.includes("permission-denied")) return "Không có quyền thực hiện thao tác này.";
+  if (c.includes("permission-denied")) {
+    if (FB.ready && !FB.auth.currentUser && S.session?.mode === "cloud") { setTimeout(() => logout("Phiên đăng nhập đã hết. Vui lòng đăng nhập lại."), 0); return "Phiên đăng nhập đã hết."; }
+    return "Không có quyền thực hiện thao tác này.";
+  }
   return e?.message || "Có lỗi xảy ra.";
 }
 /* App phụ để Admin tạo tài khoản mà không bị đăng xuất khỏi tài khoản Admin */
@@ -804,13 +807,17 @@ async function enterCloud(u) {
   const snap = await FB.getDoc(userDocRef(u));
   if (!snap.exists() || snap.data().uid !== FB.auth.currentUser?.uid) { await FB.signOut(FB.auth); throw new Error("Tài khoản đã bị xóa hoặc đã được cấp lại mật khẩu mới."); }
   const d = snap.data();
-  S.session = {mode: "cloud", username: u, displayName: d.displayName || u, role: d.role};
+  S.session = {mode: "cloud", username: u, displayName: d.displayName || u, role: d.role, uid: FB.auth.currentUser.uid};
+  if (!FB.authWatch) FB.authWatch = FB.onAuthStateChanged(FB.auth, usr => {
+    if (S.session?.mode === "cloud" && (!usr || usr.uid !== S.session.uid)) logout("Phiên đăng nhập đã hết hoặc đã đổi tài khoản ở tab khác. Vui lòng đăng nhập lại.");
+  });
   lsSet("qlcv_session", {mode: "cloud", username: u});
   touch(); showApp();
   if (d.role === "admin") showAdmin(); else openWorkspace(u);
   if (d.mustChange) forceChangePassword();
 }
 function enterDemo() {
+  if (FB.ready && FB.auth.currentUser) FB.signOut(FB.auth).catch(() => {});
   S.session = {mode: "demo", username: "kinhdoanh_vnpt", displayName: "Kinh doanh VNPT (mẫu)", role: "member"};
   lsSet("qlcv_session", {mode: "demo", username: "kinhdoanh_vnpt"});
   touch(); showApp(); openWorkspace("kinhdoanh_vnpt");
@@ -875,6 +882,8 @@ const forceChangePassword = () => changePassword(true);
 
 /* ============================ QUẢN LÝ THÀNH VIÊN (ADMIN) ============================ */
 async function showAdmin() {
+  if (S.session?.mode !== "cloud" || S.session.role !== "admin") return;
+  if (!FB.auth.currentUser) return logout("Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.");
   S.store && S.store.close(); S.store = null; S.viewing = null;
   $("#workPage").classList.add("hidden"); $("#toolbar").classList.add("hidden"); $("#viewBanner").classList.add("hidden"); $("#viewBanner").classList.remove("flex");
   const pg = $("#adminPage"); pg.classList.remove("hidden"); setSync("ok");
