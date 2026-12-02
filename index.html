@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quản lý công việc VNPT</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .inp{width:100%;border:1px solid #cbd5e1;border-radius:.5rem;padding:.45rem .65rem;font-size:.875rem;background:#fff}
+  .inp:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px #bfdbfe}
+  .inp:disabled{background:#f1f5f9;color:#94a3b8;cursor:not-allowed}
+  .lbl{display:block;font-size:.75rem;font-weight:600;color:#475569;margin-bottom:.25rem}
+  .btn{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem .8rem;border-radius:.5rem;font-size:.85rem;font-weight:600;transition:.15s;white-space:nowrap}
+  .btn-p{background:#0b5ed7;color:#fff}.btn-p:hover{background:#0a4fb4}
+  .btn-g{background:#fff;border:1px solid #cbd5e1;color:#334155}.btn-g:hover{background:#f1f5f9}
+  .btn-d{background:#dc2626;color:#fff}.btn-d:hover{background:#b91c1c}
+  .tbl th{position:sticky;top:0;z-index:20;background:#1e3a8a;color:#fff;font-size:.72rem;font-weight:600;padding:.5rem .5rem;text-align:left;white-space:nowrap;border-right:1px solid #2b4aa0}
+  .tbl td{font-size:.8rem;padding:.35rem .5rem;border-bottom:1px solid #e2e8f0;border-right:1px solid #e2e8f0;white-space:nowrap;vertical-align:top}
+  .tbl .stt{position:sticky;left:0;z-index:10}
+  .tbl th.stt{z-index:30}
+  .row-noinv{color:#dc2626;background:#e0f2fe}
+  .row-noinv-paid{color:#dc2626;background:#ccfbf1}
+  .row-debt{color:#0f172a;background:#f3e5d0}
+  .row-done{color:#0f172a;background:#dcfce7}
+  .kpi{min-width:170px}
+  .menu{position:absolute;right:0;top:110%;background:#fff;border:1px solid #e2e8f0;border-radius:.6rem;box-shadow:0 10px 30px #0f172a22;min-width:220px;z-index:60;padding:.3rem}
+  .menu button{display:flex;width:100%;align-items:center;gap:.5rem;padding:.5rem .7rem;border-radius:.4rem;font-size:.85rem;color:#334155;text-align:left}
+  .menu button:hover{background:#f1f5f9}
+  .chip{display:inline-flex;align-items:center;gap:.25rem;background:#dbeafe;color:#1e40af;border-radius:999px;padding:.1rem .55rem;font-size:.75rem;font-weight:600}
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden">
+
+<!-- ============ MÀN HÌNH ĐĂNG NHẬP ============ -->
+<section id="authScreen" class="h-full flex items-center justify-center p-4 bg-gradient-to-br from-blue-900 via-blue-700 to-sky-500">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-7">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-11 h-11 rounded-xl bg-blue-700 text-white grid place-items-center font-black">VN</div>
+      <div><h1 class="text-xl font-bold text-blue-900">Quản lý công việc VNPT</h1>
+      <p class="text-xs text-slate-500">Hợp đồng · Công nợ · Lương & hoa hồng</p></div>
+    </div>
+    <div class="flex bg-slate-100 rounded-lg p-1 mb-4 text-sm font-semibold">
+      <button id="tabLogin" class="flex-1 py-1.5 rounded-md bg-white shadow">Đăng nhập</button>
+      <button id="tabRegister" class="flex-1 py-1.5 rounded-md text-slate-500">Đăng ký</button>
+    </div>
+    <form id="authForm" class="space-y-3" autocomplete="off">
+      <div><label class="lbl">Tên đăng nhập</label><input id="aUser" class="inp" placeholder="vd: phuocdh" autocapitalize="none"></div>
+      <div id="aNameWrap" class="hidden"><label class="lbl">Tên hiển thị</label><input id="aName" class="inp" placeholder="vd: Đặng Hoàng Phước"></div>
+      <div><label class="lbl">Mật khẩu</label><input id="aPass" type="password" class="inp" placeholder="Tối thiểu 6 ký tự"></div>
+      <p id="authErr" class="text-sm text-red-600 hidden"></p>
+      <button id="authSubmit" class="btn btn-p w-full justify-center py-2.5">Đăng nhập</button>
+    </form>
+    <div class="my-4 flex items-center gap-3 text-xs text-slate-400"><div class="flex-1 h-px bg-slate-200"></div>hoặc<div class="flex-1 h-px bg-slate-200"></div></div>
+    <button id="demoBtn" class="btn btn-g w-full justify-center py-2.5"><i data-lucide="sparkles" class="w-4 h-4"></i>Vào nhanh tài khoản mẫu (kinhdoanh_vnpt)</button>
+    <p id="cfgWarn" class="hidden mt-4 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-2.5">Chưa cấu hình Firebase nên chỉ dùng được tài khoản mẫu (dữ liệu lưu trên máy này). Xem README.md để kết nối Firebase.</p>
+  </div>
+</section>
+
+<!-- ============ ỨNG DỤNG ============ -->
+<section id="appScreen" class="hidden h-full flex flex-col">
+  <header class="bg-blue-900 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div class="flex items-center gap-2 mr-2"><div class="w-8 h-8 rounded-lg bg-white text-blue-900 grid place-items-center font-black text-sm">VN</div><span class="font-bold hidden sm:inline">QLCV VNPT</span></div>
+    <span id="syncBadge" class="text-xs px-2 py-0.5 rounded-full bg-white/15"></span>
+    <div class="flex-1"></div>
+    <div id="toolbar" class="flex items-center gap-2 flex-wrap">
+      <button id="btnAdd" class="btn bg-white text-blue-900 hover:bg-blue-50"><i data-lucide="plus" class="w-4 h-4"></i>Thêm HĐ</button>
+      <button id="btnFilter" class="btn bg-white/10 hover:bg-white/20 text-white"><i data-lucide="filter" class="w-4 h-4"></i>Bộ lọc <span id="filterCount" class="hidden bg-amber-400 text-blue-950 rounded-full px-1.5 text-xs"></span></button>
+      <button id="btnReport" class="btn bg-white/10 hover:bg-white/20 text-white"><i data-lucide="file-bar-chart" class="w-4 h-4"></i>Công nợ</button>
+      <button id="btnCats" class="btn bg-white/10 hover:bg-white/20 text-white"><i data-lucide="tags" class="w-4 h-4"></i>Danh mục</button>
+      <div class="relative"><button id="btnData" class="btn bg-white/10 hover:bg-white/20 text-white"><i data-lucide="database" class="w-4 h-4"></i>Dữ liệu</button>
+        <div id="dataMenu" class="menu hidden text-slate-700">
+          <button data-act="export"><i data-lucide="download" class="w-4 h-4"></i>Xuất Excel (.xlsx)</button>
+          <button data-act="import"><i data-lucide="upload" class="w-4 h-4"></i>Nhập từ Excel</button>
+          <button data-act="template"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Tải file Excel mẫu</button>
+          <hr class="my-1">
+          <button data-act="drive"><i data-lucide="cloud-upload" class="w-4 h-4"></i>Sao lưu lên Google Drive</button>
+          <button data-act="json"><i data-lucide="hard-drive-download" class="w-4 h-4"></i>Tải file sao lưu .json</button>
+          <button data-act="restore"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Khôi phục từ file .json</button>
+        </div>
+      </div>
+    </div>
+    <div class="relative"><button id="btnUser" class="btn bg-white/10 hover:bg-white/20 text-white"><i data-lucide="user-circle" class="w-4 h-4"></i><span id="userName"></span><i data-lucide="chevron-down" class="w-3 h-3"></i></button>
+      <div id="userMenu" class="menu hidden text-slate-700">
+        <button data-act="admin" class="admin-only hidden"><i data-lucide="users" class="w-4 h-4"></i>Quản lý thành viên</button>
+        <button data-act="pass" class="cloud-only"><i data-lucide="key-round" class="w-4 h-4"></i>Đổi mật khẩu</button>
+        <button data-act="logout"><i data-lucide="log-out" class="w-4 h-4"></i>Đăng xuất</button>
+      </div>
+    </div>
+  </header>
+  <div id="viewBanner" class="hidden bg-amber-300 text-amber-950 text-sm px-4 py-1.5 flex items-center gap-3">
+    <i data-lucide="eye" class="w-4 h-4"></i><span id="viewBannerText"></span>
+    <button id="backAdmin" class="ml-auto btn bg-amber-950 text-white py-1"><i data-lucide="arrow-left" class="w-4 h-4"></i>Quay về bảng Admin</button>
+  </div>
+
+  <!-- Trang Admin -->
+  <main id="adminPage" class="hidden flex-1 overflow-auto p-4"></main>
+
+  <!-- Trang làm việc -->
+  <main id="workPage" class="flex-1 flex flex-col min-h-0 p-3 gap-3">
+    <section class="bg-white rounded-xl shadow-sm">
+      <div class="flex items-center gap-2 px-3 py-2 border-b">
+        <i data-lucide="gauge" class="w-4 h-4 text-blue-700"></i>
+        <b class="text-sm">Tổng quan</b><span id="periodLabel" class="text-xs bg-blue-50 text-blue-800 rounded-full px-2 py-0.5"></span>
+        <div class="flex-1"></div>
+        <button id="kpiCustom" class="btn btn-g py-1 text-xs"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Tùy chỉnh</button>
+        <button id="kpiToggle" class="btn btn-g py-1 text-xs"><i data-lucide="chevrons-up-down" class="w-3.5 h-3.5"></i><span>Thu gọn</span></button>
+      </div>
+      <div id="kpiBar" class="flex gap-2 overflow-x-auto p-2"></div>
+    </section>
+    <section class="bg-white rounded-xl shadow-sm flex-1 min-h-0 flex flex-col">
+      <div class="flex items-center gap-3 px-3 py-1.5 text-xs text-slate-600 border-b flex-wrap">
+        <span id="rowCount" class="font-semibold"></span>
+        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block" style="background:#e0f2fe;border:1px solid #93c5fd"></i><span class="text-red-600">Chưa xuất HĐ</span></span>
+        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block" style="background:#f3e5d0;border:1px solid #d6b98c"></i>Đã xuất – chưa thu tiền</span>
+        <span class="flex items-center gap-1"><i class="w-3 h-3 rounded-sm inline-block" style="background:#dcfce7;border:1px solid #86efac"></i>Hoàn tất</span>
+      </div>
+      <div class="flex-1 min-h-0 overflow-auto"><table class="tbl w-full border-separate border-spacing-0"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+    </section>
+  </main>
+</section>
+
+<div id="modalRoot"></div>
+<div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] hidden px-4 py-2 rounded-lg text-white text-sm shadow-lg"></div>
+<input id="fileExcel" type="file" accept=".xlsx,.xls,.csv" class="hidden">
+<input id="fileJson" type="file" accept=".json" class="hidden">
+
+<script type="module">
+/* =====================================================================
+   1) CẤU HÌNH FIREBASE — dán cấu hình web app của anh vào đây
+   (Firebase Console → Project settings → Your apps → SDK setup and configuration)
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD3-XorhLUVm0Vz5rknLkjs__-xADaAYdI",
+  authDomain: "dhphuoc7928-8684b.firebaseapp.com",
+  projectId: "dhphuoc7928-8684b",
+  storageBucket: "dhphuoc7928-8684b.firebasestorage.app",
+  messagingSenderId: "1055433198257",
+  appId: "1:1055433198257:web:e9bfe243081f32b9af7090"
+};
+const EMAIL_DOMAIN = "qlcv-vnpt.app";      // email ảo nội bộ, người dùng không cần biết
+const IDLE_LIMIT_MS = 2 * 60 * 60 * 1000;    // tự đăng xuất sau 2 giờ không thao tác
+const VAT = 0.08;
+const FB_VER = "10.12.2";
+
+const DEFAULT_SERVICES = ["Chữ ký số","Hóa đơn điện tử","Phần mềm BHXH","Phần mềm quầy thuốc","SIM số","WiFi / Internet","Website","Chuyển đổi số"];
+const DEFAULT_STATUSES = ["Mới tạo","Đang bổ sung hồ sơ","Đủ hồ sơ","Đã nghiệm thu","Hủy"];
+
+/* ============================ TIỆN ÍCH ============================ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => { const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/\s/g,"").replace(/,/g,".")); return isFinite(n) ? n : 0; };
+const money = n => (num(n)).toLocaleString("vi-VN", {maximumFractionDigits: 2}) + " ₫";
+const icons = () => window.lucide && window.lucide.createIcons();
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const fmtDate = iso => iso ? iso.split("-").reverse().join("/") : "";
+const monthLabel = iso => iso ? `${iso.slice(5,7)}/${iso.slice(0,4)}` : "";
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+function parseDateInput(s) {
+  s = String(s ?? "").trim(); if (!s) return "";
+  let d, m, y, mm;
+  if (/^\d{8}$/.test(s)) { d = s.slice(0,2); m = s.slice(2,4); y = s.slice(4); }
+  else if ((mm = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/))) { [, d, m, y] = mm; }
+  else if ((mm = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { [, y, m, d] = mm; }
+  else return null;
+  d = +d; m = +m; y = +y;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+}
+function anyToISO(v) {
+  if (v == null || v === "") return "";
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,"0")}-${String(v.getDate()).padStart(2,"0")}`;
+  if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 86400000)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`; }
+  return parseDateInput(v) || "";
+}
+
+let toastTimer;
+function toast(msg, type = "ok") {
+  const t = $("#toast"); t.textContent = msg;
+  t.className = `fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] px-4 py-2 rounded-lg text-white text-sm shadow-lg ${type === "err" ? "bg-red-600" : type === "warn" ? "bg-amber-600" : "bg-slate-900"}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 3200);
+}
+
+/* ============================ MODAL ============================ */
+function openModal({title, body, wide = false, locked = false, footer = ""}) {
+  const wrap = document.createElement("div");
+  wrap.className = "fixed inset-0 z-[80] bg-slate-900/50 flex items-start sm:items-center justify-center p-3 overflow-auto";
+  wrap.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl w-full ${wide ? "max-w-5xl" : "max-w-lg"} my-6">
+    <div class="flex items-center px-5 py-3 border-b"><h3 class="font-bold text-blue-900 flex-1">${title}</h3>
+    ${locked ? "" : `<button class="m-close p-1 rounded hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>`}</div>
+    <div class="m-body p-5 max-h-[75vh] overflow-auto">${body}</div>
+    ${footer ? `<div class="m-foot px-5 py-3 border-t flex justify-end gap-2 bg-slate-50 rounded-b-2xl">${footer}</div>` : ""}</div>`;
+  $("#modalRoot").appendChild(wrap);
+  const close = () => wrap.remove();
+  if (!locked) {
+    wrap.querySelector(".m-close").onclick = close;
+    wrap.addEventListener("mousedown", e => { if (e.target === wrap) close(); });
+  }
+  icons();
+  return {el: wrap, close};
+}
+function confirmBox(msg, okText = "Đồng ý", danger = true) {
+  return new Promise(res => {
+    const m = openModal({title: "Xác nhận", body: `<p class="text-sm">${msg}</p>`,
+      footer: `<button class="btn btn-g c-no">Hủy</button><button class="btn ${danger ? "btn-d" : "btn-p"} c-ok">${okText}</button>`});
+    m.el.querySelector(".c-no").onclick = () => { m.close(); res(false); };
+    m.el.querySelector(".c-ok").onclick = () => { m.close(); res(true); };
+  });
+}
+
+/* ============================ FIREBASE ============================ */
+const FB = {ready: false};
+const hasConfig = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+async function initFirebase() {
+  if (!hasConfig) return false;
+  if (FB.ready) return true;
+  const base = `https://www.gstatic.com/firebasejs/${FB_VER}`;
+  const [appM, authM, fsM] = await Promise.all([import(`${base}/firebase-app.js`), import(`${base}/firebase-auth.js`), import(`${base}/firebase-firestore.js`)]);
+  Object.assign(FB, appM, authM, fsM);
+  FB.app = appM.initializeApp(FIREBASE_CONFIG);
+  FB.auth = authM.getAuth(FB.app);
+  try {
+    FB.db = fsM.initializeFirestore(FB.app, {localCache: fsM.persistentLocalCache({tabManager: fsM.persistentMultipleTabManager()})});
+  } catch { FB.db = fsM.getFirestore(FB.app); }
+  FB.ready = true;
+  return true;
+}
+const emailOf = (u, n = 0) => n ? `${u}.r${n}@${EMAIL_DOMAIN}` : `${u}@${EMAIL_DOMAIN}`;
+const userDocRef = u => FB.doc(FB.db, "usernames", u);
+function fbErr(e) {
+  const c = e?.code || "";
+  if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")) return "Sai tên đăng nhập hoặc mật khẩu.";
+  if (c.includes("email-already-in-use")) return "Tên đăng nhập đã tồn tại.";
+  if (c.includes("weak-password")) return "Mật khẩu tối thiểu 6 ký tự.";
+  if (c.includes("too-many-requests")) return "Thử quá nhiều lần, vui lòng đợi ít phút.";
+  if (c.includes("network")) return "Mất kết nối mạng.";
+  if (c.includes("permission-denied")) return "Không có quyền thực hiện thao tác này.";
+  return e?.message || "Có lỗi xảy ra.";
+}
+/* App phụ để Admin tạo tài khoản mà không bị đăng xuất khỏi tài khoản Admin */
+async function createAuthAccountAsAdmin(email, password) {
+  const sec = FB.getApps().find(a => a.name === "secondary") || FB.initializeApp(FIREBASE_CONFIG, "secondary");
+  const sAuth = FB.getAuth(sec);
+  const cred = await FB.createUserWithEmailAndPassword(sAuth, email, password);
+  await FB.signOut(sAuth);
+  return cred.user.uid;
+}
+
+/* ============================ KHO DỮ LIỆU ============================ */
+function normalize(c) {
+  return {
+    id: c.id || uid(), ngayTao: c.ngayTao || "", trangThai: c.trangThai || "", maTT: c.maTT || "", maTB: c.maTB || "",
+    dichVu: Array.isArray(c.dichVu) ? c.dichVu : (c.dichVu ? String(c.dichVu).split(/[,;]/).map(s => s.trim()).filter(Boolean) : []),
+    mst: c.mst || "", tenKH: c.tenKH || "", ghiChu: c.ghiChu || "", goiCuoc: c.goiCuoc || "",
+    phiDV: num(c.phiDV), phiTB: num(c.phiTB), slTB: num(c.slTB), ngayXuat: c.ngayXuat || "", soHD: c.ngayXuat ? (c.soHD || "") : "",
+    ngayTT: c.ngayTT || "", pctLuong: c.pctLuong === undefined || c.pctLuong === "" ? 10 : num(c.pctLuong), pctHH: num(c.pctHH)
+  };
+}
+function seedDemo() {
+  const s = (ngayTao, dv, tenKH, phiDV, ngayXuat, ngayTT, pctHH, extra = {}) => normalize({ngayTao, dichVu: dv, tenKH, phiDV, ngayXuat, ngayTT, pctHH,
+    soHD: ngayXuat ? String(1000 + Math.floor(Math.random() * 8999)) : "", maTT: "TT" + Math.floor(100000 + Math.random() * 899999), maTB: "TB" + Math.floor(100000 + Math.random() * 899999),
+    trangThai: ngayTT ? "Đã nghiệm thu" : ngayXuat ? "Đủ hồ sơ" : "Đang bổ sung hồ sơ", ...extra});
+  return {
+    services: [...DEFAULT_SERVICES], statuses: [...DEFAULT_STATUSES],
+    contracts: [
+      s("2026-10-03", ["Chữ ký số"], "Cty TNHH Nông sản Mê Kông", 1800000, "2026-10-05", "2026-10-10", 5, {goiCuoc: "CKS 3 năm", mst: "1801234567"}),
+      s("2026-10-12", ["Hóa đơn điện tử"], "HKD Tạp hóa Bảy Hiền", 950000, "2026-10-15", "2026-11-04", 5, {goiCuoc: "Gói 1.000 HĐ", ghiChu: "Thanh toán vắt kỳ sang tháng 11"}),
+      s("2026-10-20", ["WiFi / Internet"], "Quán cà phê Gió Sông", 2400000, "2026-10-22", "", 4, {goiCuoc: "Fiber 300Mbps 12 tháng", phiTB: 1200000, slTB: 2}),
+      s("2026-10-28", ["Phần mềm quầy thuốc"], "Quầy thuốc An Khang", 3000000, "", "2026-10-30", 6, {goiCuoc: "Gói 12 tháng", ghiChu: "Khách đã chuyển khoản, chờ xuất HĐ"}),
+      s("2026-11-02", ["Phần mềm BHXH","Chữ ký số"], "Cty CP Xây dựng Cái Răng", 4500000, "2026-11-05", "2026-11-18", 7, {mst: "1809876543"}),
+      s("2026-11-15", ["SIM số"], "Cty Vận tải Tây Đô", 1200000, "", "", 3, {goiCuoc: "10 SIM data"}),
+      s("2026-11-25", ["Hóa đơn điện tử"], "Nhà hàng Phù Sa", 1350000, "2026-11-27", "", 5),
+      s("2026-12-01", ["Chữ ký số","Website"], "HTX Trái cây Phong Điền", 5200000, "", "", 6, {goiCuoc: "Website giới thiệu + CKS"})
+    ]
+  };
+}
+function makeDemoStore() {
+  const KEY = "qlcv_demo_v1";
+  let data = lsGet(KEY, null) || seedDemo();
+  data.contracts = data.contracts.map(normalize);
+  const subs = new Set();
+  const persist = () => { lsSet(KEY, data); subs.forEach(f => f(data)); };
+  return {
+    mode: "demo", ws: "kinhdoanh_vnpt",
+    subscribe(cb) { subs.add(cb); cb(data); setSync("demo"); },
+    async saveContract(c) { const i = data.contracts.findIndex(x => x.id === c.id); if (i >= 0) data.contracts[i] = c; else data.contracts.push(c); persist(); },
+    async deleteContract(id) { data.contracts = data.contracts.filter(x => x.id !== id); persist(); },
+    async bulkSave(list) { list.forEach(c => { const i = data.contracts.findIndex(x => x.id === c.id); if (i >= 0) data.contracts[i] = c; else data.contracts.push(c); }); persist(); },
+    async replaceAll(d) { data = {services: d.services || DEFAULT_SERVICES, statuses: d.statuses || DEFAULT_STATUSES, contracts: (d.contracts || []).map(normalize)}; persist(); },
+    async saveSettings(s) { Object.assign(data, s); persist(); },
+    close() { subs.clear(); }
+  };
+}
+function makeCloudStore(ws) {
+  let contracts = [], settings = {services: [...DEFAULT_SERVICES], statuses: [...DEFAULT_STATUSES]};
+  let cb = null; const unsubs = [];
+  const emit = () => cb && cb({contracts, ...settings});
+  const col = FB.collection(FB.db, "workspaces", ws, "contracts");
+  const wsRef = FB.doc(FB.db, "workspaces", ws);
+  const clean = c => { const {id, ...rest} = normalize(c); return {...rest, updatedAt: Date.now()}; };
+  return {
+    mode: "cloud", ws,
+    subscribe(f) {
+      cb = f;
+      unsubs.push(FB.onSnapshot(col, {includeMetadataChanges: true}, snap => {
+        contracts = snap.docs.map(d => normalize({...d.data(), id: d.id}));
+        setSync(snap.metadata.hasPendingWrites ? "pending" : snap.metadata.fromCache ? "offline" : "ok");
+        emit();
+      }, e => toast("Lỗi đồng bộ: " + fbErr(e), "err")));
+      unsubs.push(FB.onSnapshot(wsRef, d => {
+        if (d.exists()) { const x = d.data(); settings = {services: x.services || [...DEFAULT_SERVICES], statuses: x.statuses || [...DEFAULT_STATUSES]}; }
+        emit();
+      }, () => {}));
+    },
+    saveContract: c => FB.setDoc(FB.doc(col, c.id), clean(c)),
+    deleteContract: id => FB.deleteDoc(FB.doc(col, id)),
+    async bulkSave(list) {
+      for (let i = 0; i < list.length; i += 400) {
+        const b = FB.writeBatch(FB.db);
+        list.slice(i, i + 400).forEach(c => b.set(FB.doc(col, c.id), clean(c)));
+        await b.commit();
+      }
+    },
+    async replaceAll(d) {
+      const old = await FB.getDocs(col);
+      for (let i = 0; i < old.docs.length; i += 400) { const b = FB.writeBatch(FB.db); old.docs.slice(i, i + 400).forEach(x => b.delete(x.ref)); await b.commit(); }
+      await FB.setDoc(wsRef, {services: d.services || DEFAULT_SERVICES, statuses: d.statuses || DEFAULT_STATUSES}, {merge: true});
+      await this.bulkSave((d.contracts || []).map(normalize));
+    },
+    saveSettings: s => FB.setDoc(wsRef, {...s, updatedAt: Date.now()}, {merge: true}),
+    close() { unsubs.forEach(f => f()); cb = null; }
+  };
+}
+
+/* ============================ TRẠNG THÁI ============================ */
+const S = {
+  session: null,          // {mode:'demo'|'cloud', username, displayName, role}
+  store: null, data: {contracts: [], services: [], statuses: []},
+  viewing: null,          // admin đang xem workspace của thành viên
+  filters: {period: "all", q: "", service: "", status: "", invoice: "all", paid: "all"},
+  kpiOn: null, kpiCollapsed: false
+};
+function setSync(st) {
+  const b = $("#syncBadge");
+  const map = {ok: ["Đã lưu đám mây", "bg-emerald-500/30"], pending: ["Đang lưu…", "bg-amber-400/40"], offline: ["Ngoại tuyến – sẽ tự đồng bộ", "bg-red-500/40"], demo: ["Tài khoản mẫu – lưu trên máy này", "bg-white/15"]};
+  const [t, c] = map[st] || map.ok;
+  b.textContent = t; b.className = `text-xs px-2 py-0.5 rounded-full ${c}`;
+}
+
+/* ============================ TÍNH TOÁN ============================ */
+const inP = (iso, P) => !!iso && (P === "all" || iso.startsWith(P));
+function calc(r, P) {
+  const luongFull = r.phiDV * r.pctLuong / 100;
+  const hhFull = r.phiDV * r.pctHH / 100;
+  const createdIn = inP(r.ngayTao, P);
+  const paidIn = inP(r.ngayTT, P);
+  return {luongFull, hhFull, createdIn, paidIn, luong: createdIn ? luongFull : 0, hh: paidIn ? hhFull : 0, hhPending: r.ngayTT ? 0 : hhFull};
+}
+function rowClass(r) {
+  if (!r.ngayXuat) return r.ngayTT ? "row-noinv-paid" : "row-noinv";
+  return r.ngayTT ? "row-done" : "row-debt";
+}
+function matchesNonPeriod(r) {
+  const f = S.filters;
+  if (f.q) { const q = f.q.toLowerCase(); const hay = [r.tenKH, r.maTT, r.maTB, r.mst, r.goiCuoc, r.ghiChu, r.soHD, r.dichVu.join(" ")].join(" ").toLowerCase(); if (!hay.includes(q)) return false; }
+  if (f.service && !r.dichVu.includes(f.service)) return false;
+  if (f.status && r.trangThai !== f.status) return false;
+  if (f.invoice === "yes" && !r.ngayXuat) return false;
+  if (f.invoice === "no" && r.ngayXuat) return false;
+  if (f.paid === "yes" && !r.ngayTT) return false;
+  if (f.paid === "no" && r.ngayTT) return false;
+  return true;
+}
+function visibleRows() {
+  const P = S.filters.period;
+  return S.data.contracts
+    .filter(r => matchesNonPeriod(r) && (P === "all" || inP(r.ngayTao, P) || inP(r.ngayTT, P)))
+    .sort((a, b) => (a.ngayTao || "9999").localeCompare(b.ngayTao || "9999") || a.tenKH.localeCompare(b.tenKH, "vi"));
+}
+function stats(rows, P) {
+  const s = {dtTruoc: 0, luong: 0, hh: 0, hhCho: 0, congNo: 0, dtTB: 0, slTB: 0, nCreated: 0, nInv: 0, nPaid: 0};
+  rows.forEach(r => {
+    const c = calc(r, P);
+    s.luong += c.luong; s.hh += c.hh;
+    if (c.createdIn) {
+      s.nCreated++; s.dtTruoc += r.phiDV; s.dtTB += r.phiTB; s.slTB += r.slTB; s.hhCho += c.hhPending;
+      if (r.ngayXuat) s.nInv++; if (r.ngayTT) s.nPaid++;
+    }
+  });
+  S.data.contracts.filter(matchesNonPeriod).forEach(r => { if (r.ngayXuat && !r.ngayTT) s.congNo += r.phiDV + r.phiTB; });
+  s.dtSau = s.dtTruoc * (1 + VAT); s.tong = s.luong + s.hh;
+  return s;
+}
+const KPIS = [
+  {id: "dtTruoc", label: "Doanh thu trước thuế", icon: "banknote", color: "text-blue-700", v: s => money(s.dtTruoc), sub: s => `${s.nCreated} HĐ tạo trong kỳ`},
+  {id: "dtSau", label: "Doanh thu sau thuế (8%)", icon: "receipt", color: "text-indigo-700", v: s => money(s.dtSau), sub: () => "VAT 8%"},
+  {id: "luong", label: "Lương đơn giá", icon: "wallet", color: "text-emerald-700", v: s => money(s.luong), sub: () => "HĐ tạo trong kỳ"},
+  {id: "hh", label: "Hoa hồng thực nhận", icon: "hand-coins", color: "text-emerald-700", v: s => money(s.hh), sub: () => "HĐ thanh toán trong kỳ"},
+  {id: "hhCho", label: "Hoa hồng chờ thu", icon: "hourglass", color: "text-amber-600", v: s => money(s.hhCho), sub: () => "Khách chưa thanh toán"},
+  {id: "tong", label: "Tổng lương được nhận", icon: "trophy", color: "text-rose-700", v: s => money(s.tong), sub: () => "Lương ĐG + Hoa hồng"},
+  {id: "congNo", label: "Công nợ chưa thu", icon: "alert-triangle", color: "text-orange-700", v: s => money(s.congNo), sub: () => "Đã xuất HĐ, chưa thanh toán (toàn bộ)"},
+  {id: "tb", label: "Doanh thu & SL thiết bị", icon: "router", color: "text-cyan-700", v: s => money(s.dtTB), sub: s => `${s.slTB.toLocaleString("vi-VN")} thiết bị`},
+  {id: "tiendo", label: "Tiến độ xuất HĐ & thu tiền", icon: "activity", color: "text-violet-700",
+    v: s => `${s.nCreated ? Math.round(s.nInv / s.nCreated * 100) : 0}% · ${s.nCreated ? Math.round(s.nPaid / s.nCreated * 100) : 0}%`, sub: s => `Xuất ${s.nInv}/${s.nCreated} · Thu ${s.nPaid}/${s.nCreated}`}
+];
+
+/* ============================ HIỂN THỊ ============================ */
+const COLS = ["STT","Ngày tạo HĐ","Trạng thái hồ sơ","Mã thanh toán","Mã thuê bao","Loại dịch vụ","MST / CCCD","Tên khách hàng","Gói cước / Nội dung","Phí DV trước thuế","Phí thiết bị","SL thiết bị","Ngày xuất HĐ","Số hóa đơn","Ngày thanh toán","Thanh toán","% Lương ĐG","Lương đơn giá","% Hoa hồng","Hoa hồng","Thao tác"];
+function periodText(P) { return P === "all" ? "Toàn bộ thời gian" : P.length === 4 ? `Năm ${P}` : `Kỳ ${P.slice(5)}/${P.slice(0,4)}`; }
+function periodOptions() {
+  const ms = new Set();
+  S.data.contracts.forEach(r => { [r.ngayTao, r.ngayTT].forEach(d => d && ms.add(d.slice(0,7))); });
+  ms.add(todayISO().slice(0,7));
+  const months = [...ms].sort().reverse(); const years = [...new Set(months.map(m => m.slice(0,4)))];
+  return [["all", "Toàn bộ"], ...years.map(y => [y, `Năm ${y}`]), ...months.map(m => [m, `Tháng ${m.slice(5)}/${m.slice(0,4)}`])];
+}
+function render() {
+  if (!S.store) return;
+  const P = S.filters.period, rows = visibleRows(), st = stats(rows, P);
+  $("#periodLabel").textContent = periodText(P);
+  // KPI
+  const on = S.kpiOn || KPIS.map(k => k.id);
+  $("#kpiBar").innerHTML = KPIS.filter(k => on.includes(k.id)).map(k => S.kpiCollapsed
+    ? `<div class="kpi shrink-0 border rounded-lg px-3 py-1.5"><div class="text-[11px] text-slate-500">${k.label}</div><div class="font-bold text-sm ${k.color}">${k.v(st)}</div></div>`
+    : `<div class="kpi shrink-0 border rounded-xl px-3 py-2.5"><div class="flex items-center gap-1.5 text-xs text-slate-500"><i data-lucide="${k.icon}" class="w-3.5 h-3.5 ${k.color}"></i>${k.label}</div>
+       <div class="font-bold text-lg ${k.color}">${k.v(st)}</div><div class="text-[11px] text-slate-400">${k.sub(st)}</div></div>`).join("") || `<p class="text-xs text-slate-400 p-2">Chưa bật thẻ chỉ số nào — bấm “Tùy chỉnh”.</p>`;
+  $("#kpiToggle span").textContent = S.kpiCollapsed ? "Mở rộng" : "Thu gọn";
+  // Bảng
+  $("#thead").innerHTML = `<tr>${COLS.map((c, i) => `<th class="${i === 0 ? "stt" : ""}">${c}</th>`).join("")}</tr>`;
+  const statusOpts = S.data.statuses;
+  $("#tbody").innerHTML = rows.map((r, i) => {
+    const c = calc(r, P), cls = rowClass(r);
+    const luongCell = c.createdIn ? money(c.luong) : `<s class="opacity-60">${money(c.luongFull)}</s><div class="text-[10px] italic">Đã lãnh kỳ ${monthLabel(r.ngayTao)}</div>`;
+    const hhCell = c.paidIn ? `<b>${money(c.hh)}</b>` : r.ngayTT ? `0 ₫<div class="text-[10px] italic">Ghi nhận kỳ ${monthLabel(r.ngayTT)}</div>` : `0 ₫${c.hhFull ? `<div class="text-[10px] italic opacity-75">dự kiến ${money(c.hhFull)}</div>` : ""}`;
+    const stSel = `<select data-status="${r.id}" class="bg-white/70 border border-slate-300 rounded px-1 py-0.5 text-xs text-slate-800 max-w-[150px]">
+      <option value="">—</option>${[...new Set([...statusOpts, r.trangThai].filter(Boolean))].map(o => `<option ${o === r.trangThai ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+    return `<tr class="${cls}">
+      <td class="stt text-center font-semibold ${cls}">${i + 1}</td>
+      <td>${fmtDate(r.ngayTao)}</td><td>${stSel}</td><td>${esc(r.maTT)}</td><td>${esc(r.maTB)}</td>
+      <td>${r.dichVu.map(esc).join(", ")}</td><td>${esc(r.mst)}</td>
+      <td class="max-w-[220px] whitespace-normal"><div class="font-semibold">${esc(r.tenKH)}</div>${r.ghiChu ? `<div class="text-[11px] italic opacity-75">${esc(r.ghiChu)}</div>` : ""}</td>
+      <td class="max-w-[200px] whitespace-normal">${esc(r.goiCuoc)}</td>
+      <td class="text-right">${money(r.phiDV)}</td><td class="text-right">${money(r.phiTB)}</td><td class="text-right">${r.slTB || ""}</td>
+      <td>${fmtDate(r.ngayXuat)}</td><td>${esc(r.soHD)}</td><td>${fmtDate(r.ngayTT)}</td>
+      <td>${r.ngayTT ? `<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[11px]">Đã thanh toán</span>` : `<span class="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[11px]">Chưa thanh toán</span>`}</td>
+      <td class="text-right">${r.pctLuong}%</td><td class="text-right">${luongCell}</td>
+      <td class="text-right">${r.pctHH}%</td><td class="text-right">${hhCell}</td>
+      <td><button data-edit="${r.id}" class="p-1 rounded hover:bg-white" title="Sửa chi tiết"><i data-lucide="pencil" class="w-4 h-4 text-blue-700"></i></button>
+          <button data-del="${r.id}" class="p-1 rounded hover:bg-white" title="Xóa dòng"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button></td></tr>`;
+  }).join("") || `<tr><td colspan="${COLS.length}" class="text-center text-slate-400 py-10">Không có hợp đồng phù hợp. Bấm “Thêm HĐ” để bắt đầu.</td></tr>`;
+  const tL = rows.reduce((a, r) => a + calc(r, P).luong, 0), tH = rows.reduce((a, r) => a + calc(r, P).hh, 0);
+  $("#rowCount").textContent = `${rows.length} hợp đồng · Lương ĐG ${money(tL)} · Hoa hồng ${money(tH)}`;
+  const fc = ["q", "service", "status"].filter(k => S.filters[k]).length + ["invoice", "paid"].filter(k => S.filters[k] !== "all").length + (P !== "all" ? 1 : 0);
+  $("#filterCount").textContent = fc; $("#filterCount").classList.toggle("hidden", !fc);
+  icons();
+}
+
+/* ====================== BẢNG: SỬA TRẠNG THÁI / SỬA / XÓA ====================== */
+$("#tbody").addEventListener("change", async e => {
+  const id = e.target.dataset.status; if (!id) return;
+  const r = S.data.contracts.find(x => x.id === id); if (!r) return;
+  try { await S.store.saveContract({...r, trangThai: e.target.value}); toast("Đã cập nhật trạng thái"); } catch (er) { toast(fbErr(er), "err"); }
+});
+$("#tbody").addEventListener("click", async e => {
+  const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
+  if (ed) openContract(S.data.contracts.find(x => x.id === ed.dataset.edit));
+  if (dl) {
+    const r = S.data.contracts.find(x => x.id === dl.dataset.del);
+    if (await confirmBox(`Xóa hợp đồng <b>${esc(r.tenKH || r.maTT)}</b>?`, "Xóa")) {
+      try { await S.store.deleteContract(r.id); toast("Đã xóa"); } catch (er) { toast(fbErr(er), "err"); }
+    }
+  }
+});
+
+/* ============================ Ô NHẬP NGÀY ============================ */
+function dateField(f, val, label, req = false) {
+  return `<div><label class="lbl">${label}${req ? ' <span class="text-red-500">*</span>' : ""}</label>
+  <div class="relative date-wrap"><input data-f="${f}" class="inp pr-9 date-text" placeholder="dd/mm/yyyy hoặc ddmmyyyy" value="${fmtDate(val)}" inputmode="numeric" maxlength="10">
+  <button type="button" class="cal-btn absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-blue-600" title="Chọn ngày"><i data-lucide="calendar-days" class="w-4 h-4"></i></button>
+  <input type="date" class="date-native absolute right-0 bottom-0 w-px h-px opacity-0" tabindex="-1"></div></div>`;
+}
+function initDateFields(root, onChange) {
+  $$(".date-wrap", root).forEach(w => {
+    const t = $(".date-text", w), n = $(".date-native", w);
+    t.addEventListener("input", () => { if (/^\d{8}$/.test(t.value.trim())) { const p = parseDateInput(t.value); if (p) t.value = fmtDate(p); } onChange && onChange(); });
+    t.addEventListener("blur", () => { const p = parseDateInput(t.value); t.classList.toggle("!border-red-500", p === null); if (p) t.value = fmtDate(p); onChange && onChange(); });
+    $(".cal-btn", w).onclick = () => { n.value = parseDateInput(t.value) || ""; try { n.showPicker(); } catch { n.focus(); n.click(); } };
+    n.addEventListener("change", () => { t.value = fmtDate(n.value); t.classList.remove("!border-red-500"); onChange && onChange(); });
+  });
+}
+
+/* ============================ FORM HỢP ĐỒNG ============================ */
+function openContract(existing) {
+  const r = existing ? {...existing} : normalize({ngayTao: todayISO(), pctLuong: 10});
+  let selected = [...r.dichVu];
+  const body = `<form class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="cForm" autocomplete="off">
+    ${dateField("ngayTao", r.ngayTao, "Ngày tạo HĐ", true)}
+    <div><label class="lbl">Trạng thái hồ sơ <span class="text-slate-400 font-normal">(gõ để tìm / thêm mới)</span></label>
+      <input data-f="trangThai" class="inp" list="dlStatus" value="${esc(r.trangThai)}" placeholder="Chọn hoặc gõ trạng thái">
+      <datalist id="dlStatus">${S.data.statuses.map(s => `<option value="${esc(s)}">`).join("")}</datalist></div>
+    <div><label class="lbl">Mã thanh toán <span class="text-red-500">*</span></label><input data-f="maTT" class="inp" value="${esc(r.maTT)}"></div>
+    <div><label class="lbl">Mã thuê bao <span class="text-red-500">*</span></label><input data-f="maTB" class="inp" value="${esc(r.maTB)}"></div>
+    <div class="sm:col-span-2"><label class="lbl">Loại dịch vụ <span class="text-slate-400 font-normal">(chọn nhiều)</span></label>
+      <div class="border border-slate-300 rounded-lg p-2">
+        <div id="svcChips" class="flex flex-wrap gap-1 mb-2"></div>
+        <input id="svcSearch" class="inp" placeholder="Tìm dịch vụ hoặc gõ tên mới rồi Enter…">
+        <div id="svcList" class="flex flex-wrap gap-1 mt-2"></div>
+      </div></div>
+    <div><label class="lbl">MST / CCCD</label><input data-f="mst" class="inp" value="${esc(r.mst)}"></div>
+    <div><label class="lbl">Tên khách hàng</label><input data-f="tenKH" class="inp" value="${esc(r.tenKH)}"></div>
+    <div class="sm:col-span-2"><label class="lbl">Ghi chú (hiện dưới tên khách hàng)</label><input data-f="ghiChu" class="inp" value="${esc(r.ghiChu)}"></div>
+    <div class="sm:col-span-2"><label class="lbl">Gói cước / Nội dung</label><input data-f="goiCuoc" class="inp" value="${esc(r.goiCuoc)}"></div>
+    <div><label class="lbl">Phí DV trước thuế <span class="text-red-500">*</span></label><input data-f="phiDV" type="number" step="any" min="0" class="inp" value="${r.phiDV || ""}"></div>
+    <div class="grid grid-cols-2 gap-2"><div><label class="lbl">Phí thiết bị</label><input data-f="phiTB" type="number" step="any" min="0" class="inp" value="${r.phiTB || 0}"></div>
+      <div><label class="lbl">SL thiết bị</label><input data-f="slTB" type="number" step="any" min="0" class="inp" value="${r.slTB || 0}"></div></div>
+    ${dateField("ngayXuat", r.ngayXuat, "Ngày xuất HĐ")}
+    <div><label class="lbl">Số hóa đơn <span class="text-slate-400 font-normal">(mở khi có ngày xuất HĐ)</span></label><input data-f="soHD" class="inp" value="${esc(r.soHD)}"></div>
+    ${dateField("ngayTT", r.ngayTT, "Ngày thanh toán")}
+    <div class="grid grid-cols-2 gap-2"><div><label class="lbl">% Lương ĐG</label><input data-f="pctLuong" type="number" step="any" min="0" class="inp" value="${r.pctLuong}"></div>
+      <div><label class="lbl">% Hoa hồng</label><input data-f="pctHH" type="number" step="any" min="0" class="inp" value="${r.pctHH || 0}"></div></div>
+    <div id="cPreview" class="sm:col-span-2 bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm"></div>
+    <p id="cErr" class="sm:col-span-2 text-sm text-red-600 hidden"></p>
+  </form>`;
+  const m = openModal({title: existing ? "Sửa hợp đồng" : "Thêm hợp đồng mới", body, wide: true,
+    footer: `<button class="btn btn-g c-cancel">Hủy</button><button class="btn btn-p c-save"><i data-lucide="save" class="w-4 h-4"></i>Lưu</button>`});
+  const F = f => $(`[data-f="${f}"]`, m.el);
+  const services = () => [...new Set([...S.data.services, ...selected])];
+  const drawSvc = () => {
+    $("#svcChips", m.el).innerHTML = selected.map(s => `<span class="chip">${esc(s)}<button type="button" data-rm="${esc(s)}" class="hover:text-red-600">×</button></span>`).join("") || `<span class="text-xs text-slate-400">Chưa chọn dịch vụ</span>`;
+    const q = $("#svcSearch", m.el).value.trim().toLowerCase();
+    const list = services().filter(s => !selected.includes(s) && s.toLowerCase().includes(q));
+    const exact = services().some(s => s.toLowerCase() === q);
+    $("#svcList", m.el).innerHTML = list.map(s => `<button type="button" data-add="${esc(s)}" class="px-2 py-0.5 text-xs rounded-full border border-slate-300 hover:bg-blue-50">+ ${esc(s)}</button>`).join("")
+      + (q && !exact ? `<button type="button" data-new="1" class="px-2 py-0.5 text-xs rounded-full bg-blue-600 text-white">+ Thêm mới “${esc($("#svcSearch", m.el).value.trim())}”</button>` : "");
+  };
+  const addNewSvc = async name => {
+    name = name.trim(); if (!name) return;
+    if (!S.data.services.includes(name)) await S.store.saveSettings({services: [...S.data.services, name]});
+    if (!selected.includes(name)) selected.push(name);
+    $("#svcSearch", m.el).value = ""; drawSvc();
+  };
+  m.el.addEventListener("click", e => {
+    const a = e.target.closest("[data-add]"), rm = e.target.closest("[data-rm]"), nw = e.target.closest("[data-new]");
+    if (a) { selected.push(a.dataset.add); drawSvc(); }
+    if (rm) { selected = selected.filter(s => s !== rm.dataset.rm); drawSvc(); }
+    if (nw) addNewSvc($("#svcSearch", m.el).value);
+  });
+  $("#svcSearch", m.el).addEventListener("input", drawSvc);
+  $("#svcSearch", m.el).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const q = e.target.value.trim(); const hit = services().find(s => s.toLowerCase() === q.toLowerCase()); if (hit) { if (!selected.includes(hit)) selected.push(hit); e.target.value = ""; drawSvc(); } else addNewSvc(q); } });
+
+  const update = () => {
+    const nx = parseDateInput(F("ngayXuat").value);
+    if (!nx) { F("soHD").value = ""; F("soHD").disabled = true; } else F("soHD").disabled = false;
+    const phi = num(F("phiDV").value), pl = num(F("pctLuong").value), ph = num(F("pctHH").value), tt = parseDateInput(F("ngayTT").value);
+    $("#cPreview", m.el).innerHTML = `Lương đơn giá: <b>${money(phi * pl / 100)}</b> (ghi nhận kỳ ${monthLabel(parseDateInput(F("ngayTao").value)) || "?"}) &nbsp;·&nbsp;
+      Hoa hồng: <b>${tt ? money(phi * ph / 100) : "0 ₫"}</b> ${tt ? `(ghi nhận kỳ ${monthLabel(tt)})` : `<span class="text-slate-500">— dự kiến ${money(phi * ph / 100)}, cộng khi có ngày thanh toán</span>`}`;
+  };
+  initDateFields(m.el, update);
+  ["phiDV", "pctLuong", "pctHH"].forEach(f => F(f).addEventListener("input", update));
+  drawSvc(); update();
+  $(".c-cancel", m.el).onclick = m.close;
+  $(".c-save", m.el).onclick = async () => {
+    const err = msg => { const p = $("#cErr", m.el); p.textContent = msg; p.classList.remove("hidden"); };
+    const d = {};
+    for (const f of ["ngayTao", "ngayXuat", "ngayTT"]) { const p = parseDateInput(F(f).value); if (p === null) return err("Ngày không hợp lệ — nhập dạng dd/mm/yyyy hoặc 8 số ddmmyyyy."); d[f] = p; }
+    if (!d.ngayTao) return err("Vui lòng nhập Ngày tạo HĐ.");
+    ["trangThai", "maTT", "maTB", "mst", "tenKH", "ghiChu", "goiCuoc", "soHD"].forEach(f => d[f] = F(f).value.trim());
+    if (!d.maTT) return err("Mã thanh toán là bắt buộc.");
+    if (!d.maTB) return err("Mã thuê bao là bắt buộc.");
+    d.phiDV = num(F("phiDV").value); if (!(d.phiDV > 0)) return err("Phí DV trước thuế phải lớn hơn 0.");
+    d.phiTB = num(F("phiTB").value); if (d.phiTB < 0) return err("Phí thiết bị không được âm.");
+    d.slTB = num(F("slTB").value); d.pctLuong = F("pctLuong").value === "" ? 10 : num(F("pctLuong").value); d.pctHH = num(F("pctHH").value);
+    if (!d.ngayXuat) d.soHD = "";
+    const c = normalize({...r, ...d, dichVu: selected});
+    try {
+      if (d.trangThai && !S.data.statuses.includes(d.trangThai)) await S.store.saveSettings({statuses: [...S.data.statuses, d.trangThai]});
+      await S.store.saveContract(c); m.close(); toast(existing ? "Đã lưu thay đổi" : "Đã thêm hợp đồng");
+    } catch (er) { err(fbErr(er)); }
+  };
+}
+
+/* ============================ BỘ LỌC ============================ */
+$("#btnFilter").onclick = () => {
+  const f = S.filters;
+  const sel = (id, opts, v) => `<select id="${id}" class="inp">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const m = openModal({title: "Bộ lọc tìm kiếm", body: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div><label class="lbl">Kỳ lương</label>${sel("fP", periodOptions(), f.period)}</div>
+    <div><label class="lbl">Từ khóa</label><input id="fQ" class="inp" value="${esc(f.q)}" placeholder="Tên KH, mã TT, mã TB, MST…"></div>
+    <div><label class="lbl">Loại dịch vụ</label>${sel("fS", [["", "Tất cả"], ...S.data.services.map(s => [s, s])], f.service)}</div>
+    <div><label class="lbl">Trạng thái hồ sơ</label>${sel("fT", [["", "Tất cả"], ...S.data.statuses.map(s => [s, s])], f.status)}</div>
+    <div><label class="lbl">Tình trạng xuất HĐ</label>${sel("fI", [["all", "Tất cả"], ["yes", "Đã xuất HĐ"], ["no", "Chưa xuất HĐ"]], f.invoice)}</div>
+    <div><label class="lbl">Tình trạng thanh toán</label>${sel("fPa", [["all", "Tất cả"], ["yes", "Đã thanh toán"], ["no", "Chưa thanh toán"]], f.paid)}</div></div>`,
+    footer: `<button class="btn btn-g f-reset">Xóa lọc</button><button class="btn btn-p f-ok">Áp dụng</button>`});
+  $(".f-reset", m.el).onclick = () => { S.filters = {period: "all", q: "", service: "", status: "", invoice: "all", paid: "all"}; saveFilters(); m.close(); render(); };
+  $(".f-ok", m.el).onclick = () => {
+    S.filters = {period: $("#fP").value, q: $("#fQ").value.trim(), service: $("#fS").value, status: $("#fT").value, invoice: $("#fI").value, paid: $("#fPa").value};
+    saveFilters(); m.close(); render();
+  };
+};
+const prefKey = k => `qlcv_${k}_${S.session?.username}`;
+const saveFilters = () => lsSet(prefKey("filters"), S.filters);
+
+/* ============================ KPI TÙY CHỈNH ============================ */
+$("#kpiToggle").onclick = () => { S.kpiCollapsed = !S.kpiCollapsed; lsSet(prefKey("kpiCol"), S.kpiCollapsed); render(); };
+$("#kpiCustom").onclick = () => {
+  const on = S.kpiOn || KPIS.map(k => k.id);
+  const m = openModal({title: "Tùy chỉnh thẻ chỉ số", body: KPIS.map(k => `<label class="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" value="${k.id}" ${on.includes(k.id) ? "checked" : ""} class="w-4 h-4">${k.label}</label>`).join(""),
+    footer: `<button class="btn btn-p k-ok">Lưu</button>`});
+  $(".k-ok", m.el).onclick = () => { S.kpiOn = $$("input:checked", m.el).map(i => i.value); lsSet(prefKey("kpi"), S.kpiOn); m.close(); render(); };
+};
+
+/* ============================ BÁO CÁO CÔNG NỢ ============================ */
+$("#btnReport").onclick = () => {
+  const opts = periodOptions().filter(([k]) => k === "all" || k.length === 7);
+  const def = S.filters.period.length === 7 ? S.filters.period : "all";
+  const m = openModal({title: "Tình hình công nợ & Doanh thu tháng", wide: true,
+    body: `<div class="flex items-center gap-2 mb-4"><label class="lbl m-0">Tháng</label><select id="rP" class="inp w-auto">${opts.map(([k, t]) => `<option value="${k}" ${k === def ? "selected" : ""}>${t}</option>`).join("")}</select></div><div id="rBody"></div>`});
+  const draw = () => {
+    const P = $("#rP", m.el).value;
+    const rows = S.data.contracts.filter(r => inP(r.ngayTao, P)).sort((a, b) => a.ngayTao.localeCompare(b.ngayTao));
+    const dt = rows.reduce((a, r) => a + r.phiDV, 0), tb = rows.reduce((a, r) => a + r.phiTB, 0), sl = rows.reduce((a, r) => a + r.slTB, 0);
+    const g1 = rows.filter(r => r.ngayTT), g2 = rows.filter(r => r.ngayXuat && !r.ngayTT), g3 = rows.filter(r => !r.ngayXuat);
+    const card = (t, v, c) => `<div class="border rounded-xl p-3"><div class="text-xs text-slate-500">${t}</div><div class="font-bold text-lg ${c}">${v}</div></div>`;
+    const group = (title, list, color) => `<div class="mt-4"><div class="flex items-center gap-2 mb-1"><span class="w-2.5 h-2.5 rounded-full ${color}"></span><b class="text-sm">${title}</b>
+      <span class="text-xs text-slate-500">${list.length} HĐ · ${money(list.reduce((a, r) => a + r.phiDV + r.phiTB, 0))} (phí DV + thiết bị, trước thuế)</span></div>
+      ${list.length ? `<div class="overflow-auto border rounded-lg"><table class="w-full text-xs"><thead class="bg-slate-100"><tr><th class="p-1.5 text-left">Ngày tạo</th><th class="p-1.5 text-left">Khách hàng</th><th class="p-1.5 text-left">Mã TT</th><th class="p-1.5 text-right">Phí DV</th><th class="p-1.5 text-right">Phí TB</th><th class="p-1.5 text-left">Xuất HĐ</th><th class="p-1.5 text-left">Thanh toán</th></tr></thead>
+      <tbody>${list.map(r => `<tr class="border-t"><td class="p-1.5">${fmtDate(r.ngayTao)}</td><td class="p-1.5">${esc(r.tenKH)}</td><td class="p-1.5">${esc(r.maTT)}</td><td class="p-1.5 text-right">${money(r.phiDV)}</td><td class="p-1.5 text-right">${money(r.phiTB)}</td><td class="p-1.5">${fmtDate(r.ngayXuat)}</td><td class="p-1.5">${fmtDate(r.ngayTT)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="text-xs text-slate-400">Không có.</p>`}</div>`;
+    $("#rBody", m.el).innerHTML = `<div class="grid grid-cols-2 md:grid-cols-4 gap-2">${card("Doanh thu trước thuế", money(dt), "text-blue-700")}${card("Doanh thu sau thuế (8%)", money(dt * (1 + VAT)), "text-indigo-700")}${card("Doanh thu thiết bị", money(tb), "text-cyan-700")}${card("Tổng SL thiết bị", sl.toLocaleString("vi-VN"), "text-slate-700")}</div>
+      ${group("Khách hàng đã thanh toán", g1, "bg-emerald-500")}${group("Đã xuất hóa đơn – còn phải thu", g2, "bg-amber-600")}${group("Chưa xuất hóa đơn trong kỳ", g3, "bg-red-500")}`;
+  };
+  $("#rP", m.el).onchange = draw; draw();
+};
+
+/* ============================ DANH MỤC ============================ */
+$("#btnCats").onclick = () => {
+  const m = openModal({title: "Quản lý danh mục", wide: true, body: `<div class="grid md:grid-cols-2 gap-5"><div id="catSvc"></div><div id="catSt"></div></div>`});
+  const block = (key, field, title, host) => {
+    const list = S.data[key];
+    host.innerHTML = `<h4 class="font-semibold text-sm mb-2">${title}</h4>
+      <div class="flex gap-2 mb-2"><input class="inp c-new" placeholder="Thêm mới…"><button class="btn btn-p c-add"><i data-lucide="plus" class="w-4 h-4"></i></button></div>
+      <input class="inp c-q mb-2" placeholder="Tìm nhanh…">
+      <div class="c-list space-y-1">${list.map((s, i) => `<div class="flex gap-1 items-center c-item" data-name="${esc(s.toLowerCase())}"><input class="inp py-1" data-i="${i}" value="${esc(s)}">
+        <button class="p-1.5 rounded hover:bg-blue-50 c-ren" data-i="${i}" title="Lưu tên mới"><i data-lucide="check" class="w-4 h-4 text-blue-700"></i></button>
+        <button class="p-1.5 rounded hover:bg-red-50 c-del" data-i="${i}" title="Xóa"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button></div>`).join("")}</div>`;
+    icons();
+    $(".c-q", host).oninput = e => $$(".c-item", host).forEach(it => it.classList.toggle("hidden", !it.dataset.name.includes(e.target.value.toLowerCase())));
+    $(".c-add", host).onclick = async () => { const v = $(".c-new", host).value.trim(); if (!v || list.includes(v)) return; await S.store.saveSettings({[key]: [...list, v]}); redraw(); };
+    $$(".c-ren", host).forEach(b => b.onclick = async () => {
+      const i = +b.dataset.i, old = list[i], nv = $(`input[data-i="${i}"]`, host).value.trim();
+      if (!nv || nv === old) return;
+      const next = [...list]; next[i] = nv; await S.store.saveSettings({[key]: [...new Set(next)]});
+      const changed = S.data.contracts.filter(c => field === "dichVu" ? c.dichVu.includes(old) : c.trangThai === old)
+        .map(c => field === "dichVu" ? {...c, dichVu: [...new Set(c.dichVu.map(x => x === old ? nv : x))]} : {...c, trangThai: nv});
+      if (changed.length) await S.store.bulkSave(changed);
+      toast(`Đã đổi tên (${changed.length} HĐ cập nhật)`); redraw();
+    });
+    $$(".c-del", host).forEach(b => b.onclick = async () => {
+      const v = list[+b.dataset.i];
+      if (await confirmBox(`Xóa “${esc(v)}” khỏi danh mục? (Các HĐ đang dùng vẫn giữ giá trị cũ)`, "Xóa")) { await S.store.saveSettings({[key]: list.filter(x => x !== v)}); redraw(); }
+    });
+  };
+  const redraw = () => setTimeout(() => { block("services", "dichVu", "Loại dịch vụ", $("#catSvc", m.el)); block("statuses", "trangThai", "Trạng thái hồ sơ", $("#catSt", m.el)); }, 60);
+  redraw();
+};
+
+/* ============================ EXCEL & SAO LƯU ============================ */
+const XL_HEAD = [["Ngày tạo HĐ","ngayTao","date"],["Trạng thái hồ sơ","trangThai"],["Mã thanh toán","maTT"],["Mã thuê bao","maTB"],["Loại dịch vụ","dichVu","list"],["MST / CCCD","mst"],["Tên khách hàng","tenKH"],["Ghi chú","ghiChu"],["Gói cước / Nội dung","goiCuoc"],["Phí DV trước thuế","phiDV","num"],["Phí thiết bị","phiTB","num"],["SL thiết bị","slTB","num"],["Ngày xuất HĐ","ngayXuat","date"],["Số hóa đơn","soHD"],["Ngày thanh toán","ngayTT","date"],["% Lương ĐG","pctLuong","num"],["% Hoa hồng","pctHH","num"]];
+function needXLSX() { if (!window.XLSX) { toast("Chưa tải được thư viện Excel, kiểm tra mạng.", "err"); return false; } return true; }
+function exportExcel() {
+  if (!needXLSX()) return;
+  const P = S.filters.period;
+  const rows = visibleRows().map((r, i) => { const c = calc(r, P); return {"STT": i + 1, "Ngày tạo HĐ": fmtDate(r.ngayTao), "Trạng thái hồ sơ": r.trangThai, "Mã thanh toán": r.maTT, "Mã thuê bao": r.maTB, "Loại dịch vụ": r.dichVu.join(", "), "MST / CCCD": r.mst, "Tên khách hàng": r.tenKH, "Ghi chú": r.ghiChu, "Gói cước / Nội dung": r.goiCuoc, "Phí DV trước thuế": r.phiDV, "Phí thiết bị": r.phiTB, "SL thiết bị": r.slTB, "Ngày xuất HĐ": fmtDate(r.ngayXuat), "Số hóa đơn": r.soHD, "Ngày thanh toán": fmtDate(r.ngayTT), "Thanh toán": r.ngayTT ? "Đã thanh toán" : "Chưa thanh toán", "% Lương ĐG": r.pctLuong, "Lương đơn giá": c.luong, "Ghi chú lương": c.createdIn ? "" : `Đã lãnh kỳ ${monthLabel(r.ngayTao)}`, "% Hoa hồng": r.pctHH, "Hoa hồng": c.hh, "Hoa hồng dự kiến": c.hhPending}; });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws["!cols"] = Object.keys(rows[0] || {STT: 1}).map(k => ({wch: Math.max(10, k.length + 2)}));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "HopDong");
+  XLSX.writeFile(wb, `QLCV_${S.store.ws}_${P}_${todayISO()}.xlsx`);
+}
+function downloadTemplate() {
+  if (!needXLSX()) return;
+  const ws = XLSX.utils.aoa_to_sheet([XL_HEAD.map(h => h[0]), ["20/10/2026", "Mới tạo", "TT123456", "TB123456", "Chữ ký số, Hóa đơn điện tử", "1801234567", "Cty TNHH ABC", "Ghi chú", "CKS 3 năm", 1500000, 0, 0, "", "", "", 10, 5]]);
+  ws["!cols"] = XL_HEAD.map(h => ({wch: Math.max(12, h[0].length + 2)}));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Mau"); XLSX.writeFile(wb, "Mau_nhap_hop_dong.xlsx");
+}
+$("#fileExcel").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file || !needXLSX()) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), {type: "array", cellDates: true});
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: ""});
+    const out = []; let skipped = 0; const newSvc = new Set(), newSt = new Set();
+    raw.forEach(row => {
+      const c = {};
+      XL_HEAD.forEach(([h, f, t]) => { const v = row[h]; c[f] = t === "date" ? anyToISO(v) : t === "num" ? (v === "" ? undefined : num(v)) : t === "list" ? String(v) : String(v ?? "").trim(); });
+      if (!c.maTT || !c.maTB || !(num(c.phiDV) > 0)) { skipped++; return; }
+      if (!c.ngayTao) c.ngayTao = todayISO();
+      const n = normalize(c); out.push(n);
+      n.dichVu.forEach(s => !S.data.services.includes(s) && newSvc.add(s));
+      if (n.trangThai && !S.data.statuses.includes(n.trangThai)) newSt.add(n.trangThai);
+    });
+    if (!out.length) return toast(`Không có dòng hợp lệ (bỏ qua ${skipped}). Kiểm tra tiêu đề cột theo file mẫu.`, "err");
+    if (!(await confirmBox(`Nhập <b>${out.length}</b> hợp đồng${skipped ? ` (bỏ qua ${skipped} dòng thiếu Mã TT / Mã TB / Phí DV)` : ""}?`, "Nhập", false))) return;
+    if (newSvc.size || newSt.size) await S.store.saveSettings({services: [...S.data.services, ...newSvc], statuses: [...S.data.statuses, ...newSt]});
+    await S.store.bulkSave(out); toast(`Đã nhập ${out.length} hợp đồng`);
+  } catch (er) { toast("Lỗi đọc file: " + (er.message || er), "err"); }
+};
+function backupJSON() { return JSON.stringify({app: "qlcv-vnpt", version: 1, workspace: S.store.ws, exportedAt: new Date().toISOString(), services: S.data.services, statuses: S.data.statuses, contracts: S.data.contracts}, null, 2); }
+function downloadBlob(text, name, type = "application/json") { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+$("#fileJson").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.contracts)) throw new Error("File không đúng định dạng sao lưu.");
+    if (!(await confirmBox(`Khôi phục <b>${d.contracts.length}</b> hợp đồng? Toàn bộ dữ liệu hiện tại của không gian <b>${esc(S.store.ws)}</b> sẽ bị thay thế.`, "Khôi phục"))) return;
+    await S.store.replaceAll(d); toast("Đã khôi phục dữ liệu");
+  } catch (er) { toast(er.message || "Lỗi khôi phục", "err"); }
+};
+async function driveBackup() {
+  let cid = lsGet("qlcv_gclient", "");
+  const m = openModal({title: "Sao lưu lên Google Drive", body: `<p class="text-sm text-slate-600 mb-3">Nhập <b>OAuth Client ID</b> (loại Web application) tạo trong Google Cloud Console, thêm địa chỉ web này vào <i>Authorized JavaScript origins</i>. Xem README.md mục 4.</p>
+    <label class="lbl">Google OAuth Client ID</label><input id="gcid" class="inp" value="${esc(cid)}" placeholder="xxxx.apps.googleusercontent.com">`,
+    footer: `<button class="btn btn-g g-local">Chỉ tải về máy</button><button class="btn btn-p g-ok"><i data-lucide="cloud-upload" class="w-4 h-4"></i>Tải lên Drive</button>`});
+  $(".g-local", m.el).onclick = () => { downloadBlob(backupJSON(), `QLCV_${S.store.ws}_${todayISO()}.json`); m.close(); };
+  $(".g-ok", m.el).onclick = async () => {
+    cid = $("#gcid", m.el).value.trim(); if (!cid) return toast("Chưa nhập Client ID", "err"); lsSet("qlcv_gclient", cid);
+    try {
+      if (!window.google?.accounts?.oauth2) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => no(new Error("Không tải được Google Identity Services")); document.head.appendChild(s); });
+      const token = await new Promise((ok, no) => google.accounts.oauth2.initTokenClient({client_id: cid, scope: "https://www.googleapis.com/auth/drive.file", callback: r => r.error ? no(new Error(r.error)) : ok(r.access_token)}).requestAccessToken());
+      const meta = {name: `QLCV_${S.store.ws}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`, mimeType: "application/json"};
+      const fd = new FormData(); fd.append("metadata", new Blob([JSON.stringify(meta)], {type: "application/json"})); fd.append("file", new Blob([backupJSON()], {type: "application/json"}));
+      const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {method: "POST", headers: {Authorization: "Bearer " + token}, body: fd});
+      if (!res.ok) throw new Error("Drive trả lỗi " + res.status);
+      m.close(); toast("Đã sao lưu lên Google Drive: " + meta.name);
+    } catch (er) { toast(er.message || "Lỗi sao lưu Drive", "err"); }
+  };
+}
+$("#btnData").onclick = e => { e.stopPropagation(); $("#userMenu").classList.add("hidden"); $("#dataMenu").classList.toggle("hidden"); };
+$("#btnUser").onclick = e => { e.stopPropagation(); $("#dataMenu").classList.add("hidden"); $("#userMenu").classList.toggle("hidden"); };
+document.addEventListener("click", () => { $("#dataMenu").classList.add("hidden"); $("#userMenu").classList.add("hidden"); });
+$("#dataMenu").onclick = e => {
+  const a = e.target.closest("[data-act]")?.dataset.act; if (!a) return;
+  ({export: exportExcel, import: () => $("#fileExcel").click(), template: downloadTemplate, drive: driveBackup,
+    json: () => downloadBlob(backupJSON(), `QLCV_${S.store.ws}_${todayISO()}.json`), restore: () => $("#fileJson").click()})[a]();
+};
+$("#btnAdd").onclick = () => openContract(null);
+
+/* ============================ ĐĂNG NHẬP / ĐĂNG KÝ ============================ */
+let authMode = "login";
+function setAuthMode(mode) {
+  authMode = mode;
+  $("#tabLogin").className = `flex-1 py-1.5 rounded-md ${mode === "login" ? "bg-white shadow" : "text-slate-500"}`;
+  $("#tabRegister").className = `flex-1 py-1.5 rounded-md ${mode === "register" ? "bg-white shadow" : "text-slate-500"}`;
+  $("#aNameWrap").classList.toggle("hidden", mode === "login");
+  $("#authSubmit").textContent = mode === "login" ? "Đăng nhập" : "Tạo tài khoản";
+  $("#authErr").classList.add("hidden");
+}
+$("#tabLogin").onclick = () => setAuthMode("login");
+$("#tabRegister").onclick = () => setAuthMode("register");
+const authErr = m => { $("#authErr").textContent = m; $("#authErr").classList.remove("hidden"); };
+const validUser = u => /^[a-z0-9_.]{3,30}$/.test(u);
+
+$("#authForm").onsubmit = async e => {
+  e.preventDefault();
+  const u = $("#aUser").value.trim().toLowerCase(), p = $("#aPass").value, name = $("#aName").value.trim();
+  if (!validUser(u)) return authErr("Tên đăng nhập 3–30 ký tự, viết liền không dấu (a-z, 0-9, _ .).");
+  if (p.length < 6) return authErr("Mật khẩu tối thiểu 6 ký tự.");
+  if (!hasConfig) return authErr("Chưa cấu hình Firebase. Hãy dùng “Vào nhanh tài khoản mẫu” hoặc xem README.md.");
+  const btn = $("#authSubmit"); btn.disabled = true; btn.textContent = "Đang xử lý…";
+  try {
+    await initFirebase();
+    if (authMode === "register") {
+      if (u === "admin") throw new Error("Không thể đăng ký tên “admin”.");
+      if (!name) throw new Error("Vui lòng nhập tên hiển thị.");
+      if ((await FB.getDoc(userDocRef(u))).exists()) throw new Error("Tên đăng nhập đã tồn tại.");
+      const cred = await FB.createUserWithEmailAndPassword(FB.auth, emailOf(u), p);
+      await FB.setDoc(userDocRef(u), {uid: cred.user.uid, email: emailOf(u), displayName: name, role: "member", createdAt: Date.now()});
+      await enterCloud(u);
+    } else {
+      const snap = await FB.getDoc(userDocRef(u));
+      if (!snap.exists()) {
+        if (u === "admin" && p === "admin123") {   // Khởi tạo Admin lần đầu
+          let cred;
+          try { cred = await FB.createUserWithEmailAndPassword(FB.auth, emailOf("admin"), p); }
+          catch (er) { if (String(er.code).includes("email-already-in-use")) cred = await FB.signInWithEmailAndPassword(FB.auth, emailOf("admin"), p); else throw er; }
+          await FB.setDoc(userDocRef("admin"), {uid: cred.user.uid, email: emailOf("admin"), displayName: "Quản trị viên", role: "admin", mustChange: true, createdAt: Date.now()});
+          return await enterCloud("admin");
+        }
+        throw {code: "invalid-credential"};
+      }
+      await FB.signInWithEmailAndPassword(FB.auth, snap.data().email, p);
+      await enterCloud(u);
+    }
+  } catch (er) { authErr(er.code ? fbErr(er) : er.message); }
+  finally { btn.disabled = false; btn.textContent = authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"; }
+};
+$("#demoBtn").onclick = () => enterDemo();
+
+async function enterCloud(u) {
+  const snap = await FB.getDoc(userDocRef(u));
+  if (!snap.exists() || snap.data().uid !== FB.auth.currentUser?.uid) { await FB.signOut(FB.auth); throw new Error("Tài khoản đã bị xóa hoặc đã được cấp lại mật khẩu mới."); }
+  const d = snap.data();
+  S.session = {mode: "cloud", username: u, displayName: d.displayName || u, role: d.role};
+  lsSet("qlcv_session", {mode: "cloud", username: u});
+  touch(); showApp();
+  if (d.role === "admin") showAdmin(); else openWorkspace(u);
+  if (d.mustChange) forceChangePassword();
+}
+function enterDemo() {
+  S.session = {mode: "demo", username: "kinhdoanh_vnpt", displayName: "Kinh doanh VNPT (mẫu)", role: "member"};
+  lsSet("qlcv_session", {mode: "demo", username: "kinhdoanh_vnpt"});
+  touch(); showApp(); openWorkspace("kinhdoanh_vnpt");
+}
+function showApp() {
+  $("#authScreen").classList.add("hidden"); $("#appScreen").classList.remove("hidden"); $("#appScreen").classList.add("flex");
+  $("#userName").textContent = S.session.displayName;
+  $$(".admin-only").forEach(x => x.classList.toggle("hidden", S.session.role !== "admin"));
+  $$(".cloud-only").forEach(x => x.classList.toggle("hidden", S.session.mode !== "cloud"));
+  $("#aPass").value = "";
+}
+function openWorkspace(ws, viewingName) {
+  S.store && S.store.close();
+  S.store = S.session.mode === "demo" ? makeDemoStore() : makeCloudStore(ws);
+  S.viewing = viewingName ? ws : null;
+  S.filters = lsGet(prefKey("filters"), S.filters);
+  S.kpiOn = lsGet(prefKey("kpi"), null); S.kpiCollapsed = lsGet(prefKey("kpiCol"), false);
+  $("#adminPage").classList.add("hidden"); $("#workPage").classList.remove("hidden"); $("#toolbar").classList.remove("hidden");
+  $("#viewBanner").classList.toggle("hidden", !viewingName); $("#viewBanner").classList.toggle("flex", !!viewingName);
+  if (viewingName) $("#viewBannerText").innerHTML = `Đang xem dữ liệu của <b>${esc(viewingName)}</b> (@${esc(ws)}) — mọi chỉnh sửa sẽ lưu vào tài khoản này.`;
+  S.store.subscribe(d => { S.data = {contracts: (d.contracts || []).map(normalize), services: d.services || DEFAULT_SERVICES, statuses: d.statuses || DEFAULT_STATUSES}; render(); });
+}
+async function logout(msg) {
+  S.store && S.store.close(); S.store = null; S.session = null; S.viewing = null;
+  localStorage.removeItem("qlcv_session");
+  if (FB.ready) await FB.signOut(FB.auth).catch(() => {});
+  $("#appScreen").classList.add("hidden"); $("#appScreen").classList.remove("flex"); $("#authScreen").classList.remove("hidden");
+  $("#modalRoot").innerHTML = "";
+  setAuthMode("login"); if (msg) authErr(msg);
+}
+$("#userMenu").onclick = e => {
+  const a = e.target.closest("[data-act]")?.dataset.act;
+  if (a === "logout") logout(); if (a === "pass") changePassword(false); if (a === "admin") showAdmin();
+};
+$("#backAdmin").onclick = () => showAdmin();
+
+/* ============================ ĐỔI MẬT KHẨU ============================ */
+function changePassword(forced) {
+  const m = openModal({title: forced ? "Bắt buộc đổi mật khẩu lần đầu" : "Đổi mật khẩu", locked: forced,
+    body: `${forced ? `<p class="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2.5 mb-3">Tài khoản Admin đang dùng mật khẩu mặc định. Vui lòng đặt mật khẩu mới trước khi sử dụng.</p>` : ""}
+      <div class="space-y-3"><div><label class="lbl">Mật khẩu hiện tại</label><input id="pOld" type="password" class="inp"></div>
+      <div><label class="lbl">Mật khẩu mới (≥ 6 ký tự)</label><input id="pNew" type="password" class="inp"></div>
+      <div><label class="lbl">Nhập lại mật khẩu mới</label><input id="pNew2" type="password" class="inp"></div><p id="pErr" class="text-sm text-red-600 hidden"></p></div>`,
+    footer: `${forced ? `<button class="btn btn-g p-out">Đăng xuất</button>` : ""}<button class="btn btn-p p-ok">Lưu mật khẩu</button>`});
+  const err = t => { $("#pErr", m.el).textContent = t; $("#pErr", m.el).classList.remove("hidden"); };
+  if (forced) $(".p-out", m.el).onclick = () => logout();
+  $(".p-ok", m.el).onclick = async () => {
+    const o = $("#pOld", m.el).value, n = $("#pNew", m.el).value;
+    if (n.length < 6) return err("Mật khẩu mới tối thiểu 6 ký tự.");
+    if (n !== $("#pNew2", m.el).value) return err("Nhập lại mật khẩu không khớp.");
+    if (forced && n === "admin123") return err("Không được dùng lại mật khẩu mặc định.");
+    try {
+      const user = FB.auth.currentUser;
+      await FB.reauthenticateWithCredential(user, FB.EmailAuthProvider.credential(user.email, o));
+      await FB.updatePassword(user, n);
+      if (forced) await FB.updateDoc(userDocRef(S.session.username), {mustChange: false, updatedAt: Date.now()});
+      m.close(); toast("Đã đổi mật khẩu");
+    } catch (er) { err(fbErr(er)); }
+  };
+}
+const forceChangePassword = () => changePassword(true);
+
+/* ============================ QUẢN LÝ THÀNH VIÊN (ADMIN) ============================ */
+async function showAdmin() {
+  S.store && S.store.close(); S.store = null; S.viewing = null;
+  $("#workPage").classList.add("hidden"); $("#toolbar").classList.add("hidden"); $("#viewBanner").classList.add("hidden"); $("#viewBanner").classList.remove("flex");
+  const pg = $("#adminPage"); pg.classList.remove("hidden"); setSync("ok");
+  pg.innerHTML = `<div class="max-w-6xl mx-auto"><div class="flex items-center gap-3 mb-4 flex-wrap"><h2 class="text-xl font-bold text-blue-900 flex items-center gap-2"><i data-lucide="users" class="w-5 h-5"></i>Quản lý thành viên</h2>
+    <div class="flex-1"></div><button id="adRefresh" class="btn btn-g"><i data-lucide="refresh-cw" class="w-4 h-4"></i>Tải lại</button><button id="adAdd" class="btn btn-p"><i data-lucide="user-plus" class="w-4 h-4"></i>Thêm thành viên</button></div>
+    <div class="bg-white rounded-xl shadow-sm overflow-auto"><table class="w-full text-sm"><thead class="bg-blue-900 text-white text-xs"><tr>
+      <th class="p-2 text-left">Tên đăng nhập</th><th class="p-2 text-left">Họ tên</th><th class="p-2 text-right">Số HĐ</th><th class="p-2 text-right">DT trước thuế</th><th class="p-2 text-right">Công nợ chưa thu</th><th class="p-2 text-right">Lương ĐG + HH (đã thu)</th><th class="p-2 text-left">Thao tác</th></tr></thead>
+      <tbody id="adBody"><tr><td colspan="7" class="p-6 text-center text-slate-400">Đang tải…</td></tr></tbody></table></div>
+    <p class="text-xs text-slate-500 mt-3">Bấm “Xem” để vào bảng số liệu trực tiếp của thành viên (xem & sửa hợp đồng, công nợ, lương/hoa hồng).</p></div>`;
+  icons();
+  $("#adRefresh").onclick = showAdmin; $("#adAdd").onclick = addMember;
+  try {
+    const users = (await FB.getDocs(FB.collection(FB.db, "usernames"))).docs.map(d => ({u: d.id, ...d.data()})).filter(x => x.role !== "admin").sort((a, b) => a.u.localeCompare(b.u));
+    const rows = await Promise.all(users.map(async x => {
+      const cs = (await FB.getDocs(FB.collection(FB.db, "workspaces", x.u, "contracts"))).docs.map(d => normalize(d.data()));
+      const dt = cs.reduce((a, r) => a + r.phiDV, 0), no = cs.filter(r => r.ngayXuat && !r.ngayTT).reduce((a, r) => a + r.phiDV + r.phiTB, 0);
+      const pay = cs.reduce((a, r) => a + r.phiDV * r.pctLuong / 100 + (r.ngayTT ? r.phiDV * r.pctHH / 100 : 0), 0);
+      return `<tr class="border-t hover:bg-slate-50"><td class="p-2 font-mono">${esc(x.u)}</td><td class="p-2">${esc(x.displayName)}</td><td class="p-2 text-right">${cs.length}</td><td class="p-2 text-right">${money(dt)}</td><td class="p-2 text-right text-orange-700">${money(no)}</td><td class="p-2 text-right text-emerald-700 font-semibold">${money(pay)}</td>
+        <td class="p-2 whitespace-nowrap"><button class="btn btn-g py-1 text-xs" data-view="${esc(x.u)}" data-name="${esc(x.displayName)}"><i data-lucide="eye" class="w-3.5 h-3.5"></i>Xem</button>
+        <button class="btn btn-g py-1 text-xs" data-reset="${esc(x.u)}"><i data-lucide="key-round" class="w-3.5 h-3.5"></i>Cấp lại MK</button>
+        <button class="btn btn-g py-1 text-xs text-red-600" data-remove="${esc(x.u)}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Xóa</button></td></tr>`;
+    }));
+    $("#adBody").innerHTML = rows.join("") || `<tr><td colspan="7" class="p-6 text-center text-slate-400">Chưa có thành viên. Bấm “Thêm thành viên”.</td></tr>`;
+    icons();
+  } catch (er) { $("#adBody").innerHTML = `<tr><td colspan="7" class="p-6 text-center text-red-600">${esc(fbErr(er))}</td></tr>`; }
+}
+$("#adminPage").addEventListener("click", async e => {
+  const v = e.target.closest("[data-view]"), r = e.target.closest("[data-reset]"), d = e.target.closest("[data-remove]");
+  if (v) openWorkspace(v.dataset.view, v.dataset.name);
+  if (r) resetMember(r.dataset.reset);
+  if (d) removeMember(d.dataset.remove);
+});
+function addMember() {
+  const m = openModal({title: "Thêm thành viên mới", body: `<div class="space-y-3"><div><label class="lbl">Tên đăng nhập</label><input id="nU" class="inp" placeholder="viết liền không dấu"></div>
+    <div><label class="lbl">Họ tên</label><input id="nN" class="inp"></div><div><label class="lbl">Mật khẩu khởi tạo</label><input id="nP" class="inp" placeholder="≥ 6 ký tự"></div><p id="nErr" class="text-sm text-red-600 hidden"></p></div>`,
+    footer: `<button class="btn btn-p n-ok">Tạo tài khoản</button>`});
+  $(".n-ok", m.el).onclick = async () => {
+    const u = $("#nU", m.el).value.trim().toLowerCase(), n = $("#nN", m.el).value.trim(), p = $("#nP", m.el).value;
+    const err = t => { $("#nErr", m.el).textContent = t; $("#nErr", m.el).classList.remove("hidden"); };
+    if (!validUser(u) || u === "admin") return err("Tên đăng nhập 3–30 ký tự, viết liền không dấu.");
+    if (!n) return err("Nhập họ tên."); if (p.length < 6) return err("Mật khẩu tối thiểu 6 ký tự.");
+    try {
+      if ((await FB.getDoc(userDocRef(u))).exists()) return err("Tên đăng nhập đã tồn tại.");
+      const email = emailOf(u, Date.now());
+      const id = await createAuthAccountAsAdmin(email, p);
+      await FB.setDoc(userDocRef(u), {uid: id, email, displayName: n, role: "member", createdAt: Date.now()});
+      m.close(); toast("Đã tạo tài khoản " + u); showAdmin();
+    } catch (er) { err(fbErr(er)); }
+  };
+}
+function resetMember(u) {
+  const m = openModal({title: `Cấp lại mật khẩu cho @${esc(u)}`, body: `<label class="lbl">Mật khẩu mới</label><input id="rp" class="inp" placeholder="≥ 6 ký tự"><p class="text-xs text-slate-500 mt-2">Dữ liệu hợp đồng của thành viên được giữ nguyên. Mật khẩu cũ hết hiệu lực ngay.</p>`,
+    footer: `<button class="btn btn-p r-ok">Cấp lại</button>`});
+  $(".r-ok", m.el).onclick = async () => {
+    const p = $("#rp", m.el).value; if (p.length < 6) return toast("Mật khẩu tối thiểu 6 ký tự", "err");
+    try {
+      const email = emailOf(u, Date.now());
+      const id = await createAuthAccountAsAdmin(email, p);
+      await FB.updateDoc(userDocRef(u), {uid: id, email, updatedAt: Date.now()});
+      m.close(); toast(`Đã cấp lại mật khẩu cho @${u}`);
+    } catch (er) { toast(fbErr(er), "err"); }
+  };
+}
+async function removeMember(u) {
+  if (!(await confirmBox(`Xóa thành viên <b>@${esc(u)}</b> và <b>toàn bộ hợp đồng</b> của thành viên này? Không thể hoàn tác — nên tải sao lưu trước.`, "Xóa vĩnh viễn"))) return;
+  try {
+    const cs = await FB.getDocs(FB.collection(FB.db, "workspaces", u, "contracts"));
+    for (let i = 0; i < cs.docs.length; i += 400) { const b = FB.writeBatch(FB.db); cs.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+    await FB.deleteDoc(FB.doc(FB.db, "workspaces", u)).catch(() => {});
+    await FB.deleteDoc(userDocRef(u));
+    toast("Đã xóa thành viên"); showAdmin();
+  } catch (er) { toast(fbErr(er), "err"); }
+}
+
+/* ============================ TỰ ĐĂNG XUẤT SAU 2 GIỜ ============================ */
+function touch() { lsSet("qlcv_last", Date.now()); }
+let lastTouch = 0;
+["click", "keydown", "mousemove", "scroll", "touchstart"].forEach(ev => document.addEventListener(ev, () => { if (S.session && Date.now() - lastTouch > 15000) { lastTouch = Date.now(); touch(); } }, {passive: true, capture: true}));
+setInterval(() => { if (S.session && Date.now() - lsGet("qlcv_last", Date.now()) > IDLE_LIMIT_MS) logout("Phiên làm việc đã hết hạn do không thao tác trong 2 giờ. Vui lòng đăng nhập lại."); }, 60000);
+
+/* ============================ KHỞI ĐỘNG ============================ */
+(async function boot() {
+  icons();
+  if (!hasConfig) $("#cfgWarn").classList.remove("hidden");
+  const sess = lsGet("qlcv_session", null);
+  if (sess && Date.now() - lsGet("qlcv_last", 0) > IDLE_LIMIT_MS) { localStorage.removeItem("qlcv_session"); return; }
+  if (sess?.mode === "demo") return enterDemo();
+  if (sess?.mode === "cloud" && hasConfig) {
+    try {
+      await initFirebase();
+      const user = await new Promise(res => { const un = FB.onAuthStateChanged(FB.auth, u => { un(); res(u); }); });
+      if (user) await enterCloud(sess.username); else localStorage.removeItem("qlcv_session");
+    } catch (er) { localStorage.removeItem("qlcv_session"); authErr(er.message || "Không khôi phục được phiên đăng nhập."); }
+  }
+})();
+</script>
+</body>
+</html>
